@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎄❄️ CHRISTMAS TILE SURVIVAL</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #d42426 0%, #165b33 100%);
+            min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px;
+        }
+
+        /* Lobby Overlay */
+        #lobby-screen {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+            display: flex; justify-content: center; align-items: center; z-index: 3000;
+        }
+        .lobby-card {
+            background: white; padding: 30px; border-radius: 20px; width: 100%; max-width: 500px; text-align: center;
+        }
+
+        .char-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0; }
+        .char-opt { 
+            padding: 15px; border: 2px solid #ddd; border-radius: 10px; cursor: pointer; 
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .char-opt.selected { border-color: #d42426; background: #fff5f5; }
+        .char-opt.claimed { opacity: 0.5; cursor: not-allowed; background: #eee; }
+
+        .game-container {
+            background: rgba(255, 255, 255, 0.95); border-radius: 20px; padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3); max-width: 1200px; width: 100%;
+        }
+
+        .game-header { text-align: center; margin-bottom: 20px; }
+        .game-header h1 { font-size: 2.5em; color: #d42426; text-shadow: 2px 2px #fff; }
+
+        .game-info { display: flex; justify-content: space-around; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+        .info-box { background: #f0f0f0; padding: 10px 20px; border-radius: 10px; font-weight: bold; border: 2px solid #165b33; }
+
+        .board-container { display: flex; justify-content: center; margin-bottom: 20px; }
+        .board {
+            display: grid; grid-template-columns: repeat(7, 70px); grid-template-rows: repeat(7, 70px);
+            gap: 5px; background: #165b33; padding: 10px; border-radius: 10px; border: 4px solid #f8b229;
+        }
+
+        .tile {
+            background: linear-gradient(135deg, #fff 0%, #f0f0f0 100%);
+            border: 2px solid #ddd; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+            font-size: 2em; cursor: pointer; transition: all 0.3s ease;
+        }
+        .tile.collapsed { background: #2c3e50; opacity: 0.1; pointer-events: none; }
+        .tile.warning { background: #ffeb3b; animation: pulse 1s infinite; }
+        .tile.warning-2 { background: #ff9800; }
+        .tile.warning-3 { background: #f44336; }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        .player-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .player-card { background: #165b33; color: white; padding: 15px; border-radius: 10px; border-top: 5px solid #d42426; }
+        .player-card.active { border: 4px solid #f8b229; transform: scale(1.02); }
+        .player-card.eliminated { opacity: 0.4; background: #333; }
+
+        .ability-btn { background: #d42426; border: 1px solid white; color: white; padding: 8px; border-radius: 5px; cursor: pointer; width: 100%; font-weight: bold; margin-top: 5px;}
+        .btn { background: #165b33; color: white; border: none; padding: 12px 30px; border-radius: 25px; font-weight: bold; cursor: pointer; margin: 5px; }
+        .log { background: #fff; border: 2px solid #165b33; border-radius: 10px; padding: 15px; max-height: 120px; overflow-y: auto; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="lobby-screen">
+        <div class="lobby-card">
+            <h2 id="lobby-title">🎄 Game Lobby</h2>
+            <p id="my-id-display">Your ID: <span id="my-id" style="color:#d42426; font-weight:bold;">...</span></p>
+            
+            <div id="join-section">
+                <input type="text" id="join-id" placeholder="Enter Leader ID" style="padding:8px; margin:10px;">
+                <button class="btn" onclick="connectToLeader()">Join Room</button>
+            </div>
+
+            <hr style="margin:20px 0;">
+            <input type="text" id="player-name" placeholder="Your Name" style="padding:8px; width:80%;">
+            
+            <div class="char-grid" id="char-selection">
+                <div class="char-opt" onclick="selectChar(0)" id="opt-0"><span>🎅</span><b>Santa</b><small id="status-0">Available</small></div>
+                <div class="char-opt" onclick="selectChar(1)" id="opt-1"><span>🤶</span><b>Mrs. Claus</b><small id="status-1">Available</small></div>
+                <div class="char-opt" onclick="selectChar(2)" id="opt-2"><span>🦌</span><b>Reindeer</b><small id="status-2">Available</small></div>
+                <div class="char-opt" onclick="selectChar(3)" id="opt-3"><span>🎄</span><b>Tree</b><small id="status-3">Available</small></div>
+            </div>
+
+            <button class="btn" id="start-game-btn" onclick="requestStart()" style="background:#d42426">Start Game</button>
+            <p id="waiting-msg" class="hidden">Waiting for leader to start...</p>
+        </div>
+    </div>
+
+    <div class="game-container">
+        <div class="game-header">
+            <h1 id="game-title">🎄❄️ LAST TILE STANDING</h1>
+            <p id="role-display">Playing Solo</p>
+        </div>
+
+        <div class="game-info">
+            <div class="info-box">Round: <span id="round">1</span></div>
+            <div class="info-box">Actions: <span id="actionsLeft">2</span></div>
+            <div class="info-box">Tiles Left: <span id="tilesLeft">49</span></div>
+        </div>
+
+        <div class="board-container"><div class="board" id="board"></div></div>
+        <div class="player-info" id="playerInfo"></div>
+        <div class="controls">
+            <button class="btn" id="endTurnBtn">End Turn</button>
+            <button class="btn hidden" id="nextPhaseBtn" style="background:#d42426">Next Phase (Collapse)</button>
+        </div>
+        <div class="log" id="gameLog"></div>
+    </div>
+
+    <script>
+        const peer = new Peer();
+        let conn;
+        let isLeader = true; 
+        let myCharIdx = -1;
+        let connections = []; // Leader uses this to track players
+
+        let players = [
+            { name: 'Santa', icon: '🎅', desc: 'Real or Explosive gifts.', usesLeft: 15, eliminated: false, position: { x: 0, y: 0 }, claimedBy: null, playerName: "" },
+            { name: 'Mrs. Claus', icon: '🤶', desc: 'Freeze or Ice patches.', usesLeft: 5, eliminated: false, position: { x: 6, y: 0 }, claimedBy: null, playerName: "" },
+            { name: 'Reindeer', icon: '🦌', desc: 'Swap places + Sparkles ✨.', usesLeft: 1, eliminated: false, position: { x: 0, y: 6 }, claimedBy: null, playerName: "" },
+            { name: 'Christmas Tree', icon: '🎄', desc: 'Long leap + Stars.', usesLeft: 1, eliminated: false, position: { x: 6, y: 6 }, leapActive: false, cooldown: 0, claimedBy: null, playerName: "" }
+        ];
+
+        let currentPlayerIndex = 0;
+        let round = 1;
+        let actionsLeft = 2;
+        let tiles = [];
+
+        peer.on('open', id => { document.getElementById('my-id').innerText = id; });
+
+        // LEADER logic
+        peer.on('connection', c => {
+            isLeader = true;
+            document.getElementById('role-display').innerText = "Host (Leader)";
+            document.getElementById('nextPhaseBtn').classList.remove('hidden');
+            document.getElementById('join-section').classList.add('hidden');
+            connections.push(c);
+            c.on('data', data => handleIncomingData(data, c));
+        });
+
+        // CLIENT logic
+        function connectToLeader() {
+            const leaderId = document.getElementById('join-id').value;
+            if(!leaderId) return alert("Enter ID");
+            conn = peer.connect(leaderId);
+            isLeader = false;
+            document.getElementById('role-display').innerText = "Guest Player";
+            document.getElementById('start-game-btn').classList.add('hidden');
+            document.getElementById('waiting-msg').classList.remove('hidden');
+            conn.on('data', data => handleIncomingData(data, conn));
+        }
+
+        function handleIncomingData(data, sender) {
+            if (data.type === 'sync') {
+                players = data.players;
+                currentPlayerIndex = data.currentPlayerIndex;
+                round = data.round;
+                actionsLeft = data.actionsLeft;
+                tiles = data.tiles;
+                updateLobbyUI();
+                if(data.gameStarted) document.getElementById('lobby-screen').classList.add('hidden');
+                updateBoard();
+                updatePlayerInfo();
+            }
+            if (data.type === 'claim' && isLeader) {
+                const p = players[data.idx];
+                if (!p.claimedBy) {
+                    p.claimedBy = sender.peer;
+                    p.playerName = data.name;
+                    broadcastSync();
+                }
+            }
+        }
+
+        function selectChar(idx) {
+            const name = document.getElementById('player-name').value;
+            if(!name) return alert("Enter your name first!");
+            if(players[idx].claimedBy && players[idx].claimedBy !== (isLeader ? peer.id : '')) return;
+            
+            myCharIdx = idx;
+            if(isLeader) {
+                players[idx].claimedBy = peer.id;
+                players[idx].playerName = name;
+                broadcastSync();
+            } else {
+                conn.send({ type: 'claim', idx: idx, name: name });
+            }
+            updateLobbyUI();
+        }
+
+        function updateLobbyUI() {
+            players.forEach((p, i) => {
+                const opt = document.getElementById(`opt-${i}`);
+                const status = document.getElementById(`status-${i}`);
+                opt.classList.remove('selected', 'claimed');
+                if (p.claimedBy) {
+                    opt.classList.add('claimed');
+                    status.innerText = `Claimed by ${p.playerName}`;
+                } else {
+                    status.innerText = "Available";
+                }
+                if (myCharIdx === i) opt.classList.add('selected');
+            });
+        }
+
+        function requestStart() {
+            if(!isLeader) return;
+            document.getElementById('lobby-screen').classList.add('hidden');
+            initBoard();
+            broadcastSync(true);
+        }
+
+        function broadcastSync(started = false) {
+            const payload = { type: 'sync', players, currentPlayerIndex, round, actionsLeft, tiles, gameStarted: started };
+            connections.forEach(c => c.send(payload));
+            if(!isLeader && conn) conn.send(payload);
+        }
+
+        // --- GAME ENGINE ---
+        function initBoard() {
+            const board = document.getElementById('board');
+            board.innerHTML = ''; tiles = [];
+            for (let y = 0; y < 7; y++) {
+                for (let x = 0; x < 7; x++) {
+                    tiles.push({ x, y, collapsed: false, warningLevel: 0, frozen: 0 });
+                    const tileDiv = document.createElement('div');
+                    tileDiv.className = 'tile';
+                    tileDiv.onclick = () => handleTileClick(x, y);
+                    board.appendChild(tileDiv);
+                }
+            }
+            updateBoard(); updatePlayerInfo();
+        }
+
+        function updateBoard() {
+            const divs = document.querySelectorAll('.tile');
+            divs.forEach((div, i) => {
+                const t = tiles[i];
+                div.className = `tile ${t.collapsed ? 'collapsed' : ''} ${t.warningLevel==1?'warning':t.warningLevel==2?'warning-2':t.warningLevel==3?'warning-3':''}`;
+                div.innerHTML = '';
+                players.forEach(p => { if(!p.eliminated && p.position.x === t.x && p.position.y === t.y) div.innerHTML += p.icon; });
+            });
+            document.getElementById('tilesLeft').textContent = tiles.filter(t => !t.collapsed).length;
+        }
+
+        function handleTileClick(x, y) {
+            if(currentPlayerIndex !== myCharIdx) return;
+            const p = players[myCharIdx];
+            if(p.eliminated || actionsLeft <= 0) return;
+
+            const dx = Math.abs(p.position.x - x);
+            const dy = Math.abs(p.position.y - y);
+            if ((dx === 0 && dy <= 3 && dy > 0) || (dy === 0 && dx <= 3 && dx > 0) || (dx === 1 && dy === 1)) {
+                p.position = { x, y };
+                actionsLeft--;
+                updateBoard(); updatePlayerInfo();
+                if(actionsLeft <= 0) nextPlayer();
+                isLeader ? broadcastSync(true) : conn.send({type:'sync', players, currentPlayerIndex, round, actionsLeft, tiles, gameStarted:true});
+            }
+        }
+
+        function nextPlayer() {
+            let count = 0;
+            do { currentPlayerIndex = (currentPlayerIndex + 1) % 4; count++; } while (players[currentPlayerIndex].eliminated && count < 4);
+            actionsLeft = 2;
+            updatePlayerInfo();
+            if(isLeader) broadcastSync(true);
+        }
+
+        function nextPhase() {
+            if(!isLeader) return;
+            tiles.forEach(t => {
+                if (t.warningLevel > 0) t.warningLevel++;
+                if (t.warningLevel >= 4) {
+                    t.collapsed = true;
+                    players.forEach(p => { if (p.position.x === t.x && p.position.y === t.y) p.eliminated = true; });
+                }
+            });
+            for(let i=0; i<3; i++) {
+                let r = Math.floor(Math.random()*49);
+                if(!tiles[r].collapsed) tiles[r].warningLevel = 1;
+            }
+            round++; actionsLeft = 2;
+            broadcastSync(true); updateBoard(); updatePlayerInfo();
+        }
+
+        function updatePlayerInfo() {
+            const container = document.getElementById('playerInfo');
+            container.innerHTML = '';
+            players.forEach((p, i) => {
+                const card = document.createElement('div');
+                card.className = `player-card ${i === currentPlayerIndex ? 'active' : ''} ${p.eliminated ? 'eliminated' : ''}`;
+                card.innerHTML = `<h3>${p.icon} ${p.name}</h3><small>${p.playerName || 'Empty Slot'}</small><p>Uses: ${p.usesLeft}</p>`;
+                container.appendChild(card);
+            });
+            document.getElementById('round').textContent = round;
+            document.getElementById('actionsLeft').textContent = actionsLeft;
+        }
+
+        document.getElementById('endTurnBtn').onclick = nextPlayer;
+        document.getElementById('nextPhaseBtn').onclick = nextPhase;
+    </script>
+</body>
+</html>
